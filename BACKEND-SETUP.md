@@ -1,26 +1,32 @@
-# PEERS School Website — backend foundation
+# PEERS Website — Cloudflare Worker + D1
 
-This repository now includes the first D1-backed API foundation. It is intentionally separate from the public static website.
+This repository contains the PEERS public website, Admin Studio and a D1-backed API foundation. The Worker is configured to serve the static website and API from one origin, so the Admin Studio can use secure same-origin cookies.
 
-## Files
-- `src/worker.js`: API routes for health, public published content, admissions enquiries and visit-event collection.
-- `migrations/0001_initial.sql`: D1 tables for website content, campuses, gallery, news/events, chatbot FAQs, admissions enquiries and visitor events.
-- `wrangler.example.toml`: example Cloudflare Worker + D1 configuration. Copy to `wrangler.toml` and replace the D1 name and ID with the actual database details.
-
-## Deploy preparation
-1. Create a Cloudflare D1 database for this website (do not reuse the bursar database).
-2. Copy `wrangler.example.toml` to `wrangler.toml`, then fill in the actual D1 database name and ID.
-3. Apply migrations: `npx wrangler d1 migrations apply DB --remote`.
-4. Deploy the Worker: `npx wrangler deploy`.
-5. Verify `/api/health` and `/api/public/content`.
+## Configure Cloudflare
+1. Create a **new, separate D1 database** for PEERS website content. Do not reuse the bursar database.
+2. Copy `wrangler.example.toml` to `wrangler.toml`; fill in the real PEERS D1 database name and ID. Keep the Worker name `peers-website` if you intend to update the existing `peers-website.markmulindwa23.workers.dev` service. Confirm the existing Cloudflare service and deployment method before replacing it.
+3. Install Wrangler locally: `npm install --save-dev wrangler`.
+4. Apply both migrations: `npx wrangler d1 migrations apply DB --remote`.
+5. Set administrator secrets. Generate a hash locally with `node scripts/hash-admin-password.mjs "YOUR-LONG-UNIQUE-PASSWORD"`; copy the output, then run `npx wrangler secret put ADMIN_PASSWORD_HASH` and paste the hash. Run `npx wrangler secret put ADMIN_EMAIL` and enter the admin email. Never commit either value.
+6. Deploy: `npx wrangler deploy`.
+7. Verify `https://YOUR-WORKER/api/health`, then open `/admin.html` and sign in.
 
 ## API
 - `GET /api/health`
-- `GET /api/public/content` — returns published site settings, campuses, gallery, news/events and FAQs.
-- `POST /api/analytics/visit` — records a page-view event. The browser should send a random visit key; do not send names, emails, phone numbers or full IP addresses.
-- `POST /api/enquiries` — records an admissions enquiry.
+- `POST /api/admin/login`, `GET /api/admin/session`, `POST /api/admin/logout`
+- `GET/PUT /api/admin/content`
+- `GET/POST/PUT/DELETE /api/admin/campuses`, `gallery`, `news`, `faqs`
+- `GET /api/admin/enquiries`, `PATCH /api/admin/enquiries/:id`
+- `GET /api/admin/analytics`
+- `GET /api/public/content`
+- `POST /api/analytics/visit`
+- `POST /api/enquiries`
 
-## Important security boundary
-This is a backend foundation, not yet a complete production admin system. No admin write routes or login are exposed. Before adding admin editing, implement administrator authentication, secure sessions, role permissions, CSRF/origin protections, rate limits, audit logs and private media upload controls. Do not put passwords, API keys, Cloudflare tokens or private student information in this repository.
+## Security notes
+Admin passwords are verified with PBKDF2-HMAC-SHA256; sessions use random HttpOnly, Secure, SameSite=Strict cookies and hashed session tokens in D1. Login attempts are throttled by email. Admin changes are written to an audit table. Never put secrets in source control.
 
-The parent portal is not connected yet. It must use a separately authenticated integration with the existing bursar API and enforce student/guardian access on the server.
+The admin login and homepage text editor call the API. Other Admin Studio modules are not all wired to server persistence yet. Gallery publishing requires an explicit consent confirmation. Before broad production use, add per-admin accounts/roles, IP/device-aware throttling, CSRF token protection, content sanitization, media storage with file scanning, retention controls and tested backups.
+
+Visitor analytics stores random browser visit keys, page paths, referrer host and Cloudflare country code; it does not intentionally store full IP addresses. Add consent/privacy notices appropriate to the school's policies.
+
+The parent portal is not implemented. It must be a separate authenticated service and verify guardian-to-student permissions on the server before reading bursar records. Never expose financial records through public content routes.

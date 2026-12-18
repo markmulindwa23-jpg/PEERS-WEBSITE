@@ -169,7 +169,7 @@ export default {
     await env.DB.prepare("INSERT INTO admissions_enquiries(id,parent_name,phone,email,campus,learner_name,learner_class,message) VALUES(?,?,?,?,?,?,?,?)").bind(id,parent,phone,email,clean(b?.campus,80),clean(b?.learnerName,120),clean(b?.learnerClass,80),clean(b?.message,1500)).run();
     return withSecurity(json({received:true,reference:id},201));
    }
-   return withSecurity(json({error:"Not found"},404));
+   if(env.ASSETS) return env.ASSETS.fetch(request);\n   return withSecurity(json({error:"Not found"},404));
   } catch(e) { return withSecurity(json({error:"The service could not complete this request."},500)); }
  }
 };
